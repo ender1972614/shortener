@@ -117,3 +117,13 @@ def redirect(code: str):
         conn.execute("UPDATE links SET clicks = clicks + 1 WHERE code = ?", (code,))
     # 302 (not 301) so browsers don't cache it and every click is counted.
     return RedirectResponse(row["url"], status_code=302)
+
+
+# --- Web page at "/" (added later; "/" does not clash with /{code}) ---
+from pathlib import Path  # noqa: E402
+from fastapi.responses import FileResponse  # noqa: E402
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    return FileResponse(Path(__file__).parent / "static" / "index.html")

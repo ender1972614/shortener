@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>URL Shortener</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; background: #f3f4f6; margin: 0; padding: 40px 16px; color: #111827; }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; }
+  .sub { color: #6b7280; margin: 0 0 24px; }
+  .card { background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 1px 4px rgba(0,0,0,.1); margin-bottom: 24px; }
+  label { display: block; font-weight: 600; margin: 0 0 6px; }
+  input { width: 100%; padding: 12px; font-size: 16px; border: 1px solid #d1d5db; border-radius: 8px; margin-bottom: 16px; }
+  button { background: #2563eb; color: #fff; border: 0; padding: 12px 20px; font-size: 16px; border-radius: 8px; cursor: pointer; }
+  button:hover { background: #1d4ed8; }
+  button.small { padding: 6px 12px; font-size: 14px; }
+  button.danger { background: #dc2626; }
+  button.gray { background: #6b7280; }
+  .error { color: #b91c1c; margin-top: 12px; }
+  .result { margin-top: 16px; padding: 16px; background: #ecfdf5; border-radius: 8px; display: none; }
+  .result a { font-size: 20px; font-weight: 600; word-break: break-all; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #e5e7eb; vertical-align: middle; }
+  td.url { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #6b7280; }
+  .empty { color: #6b7280; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>URL Shortener</h1>
+  <p class="sub">Paste a long link, get a short one.</p>
+
+  <div class="card">
+    <label for="url">1. Paste your long URL here</label>
+    <input id="url" type="text" placeholder="https://www.example.com/a/very/long/link">
+    <label for="code">2. Custom short name (optional)</label>
+    <input id="code" type="text" placeholder="e.g. mylink (leave empty for a random one)">
+    <button id="make">Shorten it</button>
+    <div class="error" id="error"></div>
+    <div class="result" id="result">
+      Your short link:<br>
+      <a id="short" href="#" target="_blank"></a><br><br>
+      <button class="small gray" id="copy">Copy</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">Your links</h2>
+    <div id="list"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+async function loadList() {
+  const res = await fetch("/links");
+  const links = await res.json();
+  const box = $("list");
+  box.innerHTML = "";
+  if (links.length === 0) {
+    box.innerHTML = '<p class="empty">No links yet. Create your first one above.</p>';
+    return;
+  }
+  const table = document.createElement("table");
+  table.innerHTML = "<tr><th>Short link</th><th>Original URL</th><th>Clicks</th><th></th></tr>";
+  for (const l of links) {
+    const tr = document.createElement("tr");
+    const short = location.origin + "/" + l.code;
+
+    const td1 = document.createElement("td");
+    const a = document.createElement("a");
+    a.href = short; a.target = "_blank"; a.textContent = "/" + l.code;
+    td1.appendChild(a);
+
+    const td2 = document.createElement("td");
+    td2.className = "url"; td2.textContent = l.url; td2.title = l.url;
+
+    const td3 = document.createElement("td");
+    td3.textContent = l.clicks;
+
+    const td4 = document.createElement("td");
+    const del = document.createElement("button");
+    del.className = "small danger"; del.textContent = "Delete";
+    del.onclick = async () => {
+      await fetch("/links/" + encodeURIComponent(l.code), { method: "DELETE" });
+      loadList();
+    };
+    td4.appendChild(del);
+
+    tr.append(td1, td2, td3, td4);
+    table.appendChild(tr);
+  }
+  box.appendChild(table);
+}
+
+$("make").onclick = async () => {
+  $("error").textContent = "";
+  $("result").style.display = "none";
+  const body = { url: $("url").value.trim() };
+  const code = $("code").value.trim();
+  if (code) body.custom_code = code;
+
+  const res = await fetch("/links", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  if (res.status === 201) {
+    const data = await res.json();
+    const short = location.origin + "/" + data.code;
+    $("short").href = short;
+    $("short").textContent = short;
+    $("result").style.display = "block";
+    $("url").value = ""; $("code").value = "";
+    loadList();
+  } else if (res.status === 409) {
+    $("error").textContent = "That short name is already taken. Try another one.";
+  } else if (res.status === 400) {
+    $("error").textContent = "Short name must be 3-32 letters, numbers, - or _ (and not 'links' or 'health').";
+  } else if (res.status === 422) {
+    $("error").textContent = "That doesn't look like a valid URL. It must start with http:// or https://";
+  } else {
+    $("error").textContent = "Something went wrong (error " + res.status + ").";
+  }
+};
+
+$("copy").onclick = async () => {
+  await navigator.clipboard.writeText($("short").textContent);
+  $("copy").textContent = "Copied!";
+  setTimeout(() => $("copy").textContent = "Copy", 1500);
+};
+
+loadList();
+</script>
+</body>
+</html>
